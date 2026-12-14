@@ -226,7 +226,7 @@ function next(){if(!play)return;halt();const g=gen;let{n,k}=play;
  const i=S[n-1].i[k],id=n+'-'+k,go=()=>{if(g===gen)next()};
  Object.assign(play,{n,k,id,state:'on'});scene=n;
  if(stopMine&&isMine(i)){play.state='mine';navigator.vibrate?.(200);render()}
- else{render();if(audio[id]){player.src=src(id);player.onended=go;player.onerror=()=>{if(g===gen)speak(i.x,go)};player.play().catch(()=>{if(g===gen){play.state='paused';drawPlayer()}})}else speak(i.x,go)}
+ else{render();if(audio[id]){player.src=src(id);player.onended=go;player.onerror=()=>{if(g===gen)speak(i.x,go)};player.play().catch(()=>{if(g===gen){play.state='paused';drawPlayer()}})}else{const voz=()=>{if(g===gen)speak(i.x,go)};player.src='/tts/'+id+'.mp3';player.onended=go;player.onerror=voz;player.play().catch(e=>{if(g!==gen)return;if(e.name==='NotAllowedError'){play.state='paused';drawPlayer()}})}}
  const up=S[n-1].i.findIndex((x,j)=>j>k&&audio[n+'-'+j]);if(up>0)fetch(src(n+'-'+up)).catch(()=>{});
  document.getElementById('l'+id)?.scrollIntoView({block:'center',behavior:'smooth'})}
 const synth=window.speechSynthesis;let unlocked=false,keep=[],voiceMsg='';
@@ -253,7 +253,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
  if(d.delaudio){if(b.textContent!=='Confirmar apagar'){b.textContent='Confirmar apagar';return}op({op:'delAudio',id:d.delaudio});return render()}
  if(d.play){if(tab==='ensaio')stopMine=true;else if(tab!=='roteiro')stopMine=false;startPlay(+d.play);return}
  if(d.act==='skip')return next();
- if(d.act==='testvoice'){halt();play=null;render();return setTimeout(()=>say('Teste de voz. Se você está ouvindo, está tudo certo.'),120)}
+ if(d.act==='testvoice'){halt();play=null;render();player.onended=player.onerror=null;player.src='/tts/teste.mp3';return player.play().catch(()=>alertBox('Não consegui tocar. Verifique a internet e toque de novo.'))}
  if(d.act==='stop')return stopPlay();
  if(d.act==='mine'){stopMine=!stopMine;return drawPlayer()}
  if(d.act==='resend')return pending&&send(pending.id,pending.blob,pending.by);

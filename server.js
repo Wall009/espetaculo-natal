@@ -2,6 +2,8 @@ const http=require('http'),fs=require('fs'),path=require('path'),crypto=require(
 const PORT=process.env.PORT||3000,CODE=process.env.ACCESS_CODE,DIR=process.env.DATA_DIR||'/data';
 if(!CODE){console.error('Defina a variável ACCESS_CODE');process.exit(1)}
 const FILE=path.join(DIR,'state.json'),TOKEN=crypto.createHmac('sha256',CODE).update('auto-de-natal').digest('hex');
+// todas as falas em áudio, num arquivo só
+const PACK=fs.readFileSync(path.join(__dirname,'public','falas.pack')),HL=PACK.readUInt32BE(0),IDX=JSON.parse(PACK.subarray(4,4+HL));
 const PAGE=fs.readFileSync(path.join(__dirname,'public','index.html'));
 let st={v:0,scene:0,done:{},learn:{},extra:{},notices:[],cast:{},custom:[],audio:{}};
 try{st={...st,...JSON.parse(fs.readFileSync(FILE,'utf8'))}}catch(e){}
@@ -50,8 +52,10 @@ http.createServer(async(req,res)=>{
       fs.writeFileSync(path.join(AUD,m[2]),Buffer.concat(parts));
       const by=(new URL(req.url,'http://x').searchParams.get('by')||'?').slice(0,30);
       st.audio[m[2]]={by,type,at:Date.now()};st.v++;persist();return send(200,'application/json','{}')}
-    if(m&&!m[1]&&st.audio[m[2]]){
-      const buf=fs.readFileSync(path.join(AUD,m[2])),type=st.audio[m[2]].type,r=(req.headers.range||'').match(/^bytes=(\d*)-(\d*)$/);
+    const t=url.match(/^\/tts\/(\d{1,2}-\d{1,3}|teste)\.mp3$/),tf=t&&IDX[t[1]];
+    const rec=m&&!m[1]&&st.audio[m[2]];
+    if(rec||tf){
+      const buf=rec?fs.readFileSync(path.join(AUD,m[2])):PACK.subarray(4+HL+tf[0],4+HL+tf[0]+tf[1]),type=rec?rec.type:'audio/mpeg',r=(req.headers.range||'').match(/^bytes=(\d*)-(\d*)$/);
       const h={'Accept-Ranges':'bytes','X-Content-Type-Options':'nosniff'};
       if(r&&(r[1]||r[2])){const a=r[1]?+r[1]:Math.max(0,buf.length-+r[2]),z=r[1]&&r[2]?Math.min(+r[2],buf.length-1):buf.length-1;
         if(a>z)return send(416,'text/plain','',{'Content-Range':'bytes */'+buf.length});
