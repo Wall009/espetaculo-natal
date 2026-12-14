@@ -129,7 +129,6 @@ function people(){const m=new Map([['Walace',[]]]);for(const r of roles()){const
  if(!m.has('Renata'))m.set('Renata',['Entra na cena 5']);m.set('Mídia',['Vídeos, músicas, som e luz']);return [...m]}
 const myScenes=()=>S.filter(s=>s.i.some(isMine)||(CAST[me]||[]).includes(s.n)).map(s=>s.n);
 const myLines=()=>S.flatMap(s=>s.i.map((i,k)=>({s,i,k,id:s.n+'-'+k})).filter(o=>isMine(o.i)));
-function say(t){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t.toLocaleLowerCase('pt-BR'));u.lang='pt-BR';u.rate=.95;speechSynthesis.speak(u)}catch(e){alertBox('Este celular não liberou a voz automática.')}}
 function alertBox(t){const d=document.createElement('div');d.className='alert';d.textContent=t;$.prepend(d);last='';scrollTo(0,0)}
 function media(){let h='<div class="k">EQUIPE DE MÍDIA</div><h1>Roteiro técnico</h1><div class="alert"><b>Cena 15:</b> '+LUZ+'</div>';
  for(const s of S){const c=s.i.filter(i=>i.d&&/louvor|canç|instrumental|refrão|galo|dança/i.test(i.d));
@@ -184,7 +183,7 @@ function chat(hide){const n=scene||myScenes()[0]||1,sc=S[n-1],on=play&&play.n===
  const nxt=on&&sc.i.slice(play.k+1).find(i=>i.x!==undefined);
  const cast_=[...new Set(sc.i.filter(i=>i.x!==undefined).map(i=>i.w))];
  return `<div class="head"><button data-sc="${n-1}" aria-label="Cena anterior" ${n>1?'':'disabled'}>‹</button><label><select id="sel" aria-label="Escolher cena">${S.map(x=>`<option value="${x.n}" ${x.n===n?'selected':''}>Cena ${x.n}: ${x.t}</option>`).join('')}</select><span class="m">${esc(cast_.join(', ')||'Sem falas')}</span></label><button data-sc="${n+1}" aria-label="Próxima cena" ${n<S.length?'':'disabled'}>›</button></div>
- <div class="row go"><button class="gold" data-play="${n}">▶ ${hide?'Contracenar':'Dar play na cena'}</button>${hide?`<button data-act="mode">${hideMine?'Mostrar minhas falas':'Esconder minhas falas'}</button>`:''}</div>
+ <div class="row go"><button class="gold" data-play="${n}">▶ ${hide?'Contracenar':'Dar play na cena'}</button><button data-act="testvoice">🔊 Testar voz</button>${hide?`<button data-act="mode">${hideMine?'Mostrar minhas falas':'Esconder minhas falas'}</button>`:''}</div>
  <div class="thread">${items}${nxt?`<div class="typing"><b></b><b></b><b></b> ${esc(nxt.w)} vai falar</div>`:''}</div>`}
 let installer=null,lock=null,last='';
 const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
@@ -230,16 +229,31 @@ function next(){if(!play)return;halt();const g=gen;let{n,k}=play;
  else{render();if(audio[id]){player.src=src(id);player.onended=go;player.onerror=()=>{if(g===gen)speak(i.x,go)};player.play().catch(()=>{if(g===gen){play.state='paused';drawPlayer()}})}else speak(i.x,go)}
  const up=S[n-1].i.findIndex((x,j)=>j>k&&audio[n+'-'+j]);if(up>0)fetch(src(n+'-'+up)).catch(()=>{});
  document.getElementById('l'+id)?.scrollIntoView({block:'center',behavior:'smooth'})}
-function speak(text,end){const g=gen,parts=text.toLocaleLowerCase('pt-BR').match(/[^.!?]+[.!?]*/g)||[text];
- try{parts.forEach((p,j)=>{const u=new SpeechSynthesisUtterance(p);u.lang='pt-BR';if(j===parts.length-1)u.onend=()=>{if(g===gen)end()};speechSynthesis.speak(u)})}catch(e){setTimeout(()=>{if(g===gen)end()},3000)}}
+const synth=window.speechSynthesis;let unlocked=false,keep=[],voiceMsg='';
+const ptVoice=()=>{const v=synth?synth.getVoices():[];return v.find(x=>/^pt[-_]br/i.test(x.lang))||v.find(x=>/^pt/i.test(x.lang))};
+if(synth){synth.getVoices();synth.onvoiceschanged=()=>synth.getVoices()}
+// celulares só liberam a voz se a primeira chamada acontecer dentro de um toque
+function unlock(){if(unlocked||!synth)return;const u=new SpeechSynthesisUtterance(' ');u.volume=0;synth.speak(u);unlocked=true}
+function utter(text,onstart,onend,onfail){const u=new SpeechSynthesisUtterance(text);u.lang='pt-BR';u.rate=.95;const v=ptVoice();if(v)u.voice=v;
+ u.onstart=onstart;u.onend=onend;u.onerror=e=>{if(!['interrupted','canceled'].includes(e.error))onfail()};keep.push(u);synth.speak(u);synth.resume()}
+function speak(text,end){const g=gen,parts=(text.toLocaleLowerCase('pt-BR').match(/[^.!?]+[.!?]*/g)||[text]).flatMap(p=>p.match(/.{1,180}(\s|$)|\S+/g)||[p]);
+ let j=0,failed=false,timer;const alive=()=>g===gen&&!failed;
+ const fail=()=>{if(!alive())return;failed=true;clearTimeout(timer);try{synth.cancel()}catch(e){}
+  voiceMsg='Sem voz neste celular. Aumente o volume, desligue o silencioso e abra no Chrome ou Safari.';drawPlayer();setTimeout(()=>{if(g===gen)end()},Math.max(2500,text.length*60))};
+ const step=()=>{if(!alive())return;if(j>=parts.length)return end();timer=setTimeout(fail,4000);
+  utter(parts[j],()=>{clearTimeout(timer);if(voiceMsg){voiceMsg='';drawPlayer()}},()=>{clearTimeout(timer);j++;step()},fail)};
+ if(!synth)return fail();setTimeout(()=>{try{step()}catch(e){fail()}},120)}
+function say(t){if(!synth)return alertBox('Este navegador não tem voz automática.');unlock();synth.cancel();utter(t.toLocaleLowerCase('pt-BR'),null,null,()=>alertBox('Este celular não liberou a voz automática.'))}
 function drawPlayer(){let p=document.getElementById('player');if(!p){p=document.createElement('div');p.id='player';document.body.append(p)}
- p.hidden=!play;awake(!!play);if(!play)return;p.innerHTML=`<i id="prog" style="width:${100*(play.k+1)/S[play.n-1].i.length}%"></i><span>${play.state==='mine'?'<b>Sua vez!</b>':'Cena '+play.n+(audio[play.id]?' · gravação':' · voz automática')}</span><button data-act="skip">${play.state==='mine'?'Continuar':'Pular'}</button><button data-act="mine">${stopMine?'Parando nas minhas':'Tocar tudo'}</button><button data-act="stop">Parar</button>`}
+ p.hidden=!play;awake(!!play);if(!play)return;p.innerHTML=`<i id="prog" style="width:${100*(play.k+1)/S[play.n-1].i.length}%"></i><span>${play.state==='mine'?'<b>Sua vez!</b>':'Cena '+play.n+(audio[play.id]?' · gravação':' · voz automática')}</span><button data-act="skip">${play.state==='mine'?'Continuar':'Pular'}</button><button data-act="mine">${stopMine?'Parando nas minhas':'Tocar tudo'}</button><button data-act="stop">Parar</button>`+(voiceMsg?`<span style="flex-basis:100%">${voiceMsg}</span>`:'')}
 document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.play||d.act==='skip'||d.act==='testvoice')unlock();
  if(d.rec)return record(d.rec);
  if(d.hear){stopPlay();player.onended=null;player.src=src(d.hear);return player.play().catch(()=>alertBox('Toque de novo para ouvir.'))}
  if(d.delaudio){if(b.textContent!=='Confirmar apagar'){b.textContent='Confirmar apagar';return}op({op:'delAudio',id:d.delaudio});return render()}
  if(d.play){if(tab==='ensaio')stopMine=true;else if(tab!=='roteiro')stopMine=false;startPlay(+d.play);return}
  if(d.act==='skip')return next();
+ if(d.act==='testvoice'){halt();play=null;render();return setTimeout(()=>say('Teste de voz. Se você está ouvindo, está tudo certo.'),120)}
  if(d.act==='stop')return stopPlay();
  if(d.act==='mine'){stopMine=!stopMine;return drawPlayer()}
  if(d.act==='resend')return pending&&send(pending.id,pending.blob,pending.by);
