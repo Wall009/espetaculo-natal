@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icon-180.png"><meta name="theme-color" content="#8A3F24"><meta name="apple-mobile-web-app-capable" content="yes">
 <title>Auto de Natal</title>
 <meta name="claude:search" content="App de ensaio e apoio de palco para a peça Auto de Natal. Cada pessoa escolhe o nome, vê suas cenas, treina falas com a deixa e marca tarefas de bastidor. Visual escuro com dourado.">
 <style>
@@ -72,6 +72,18 @@ body.side #player{left:var(--side);bottom:0;flex-wrap:wrap}
 .typing b:nth-child(2){animation-delay:.2s}.typing b:nth-child(3){animation-delay:.4s}
 @keyframes blink{50%{opacity:.2}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
+html{scroll-behavior:smooth}
+body{overscroll-behavior-y:contain;-webkit-tap-highlight-color:transparent}
+button,.btn,select,label{touch-action:manipulation}
+button{transition:transform .12s,background-color .2s,color .2s}button:active{transform:scale(.95)}
+button:disabled{opacity:.4}
+nav{view-transition-name:menu;padding-top:max(16px,env(safe-area-inset-top))}
+main{padding-top:max(20px,env(safe-area-inset-top))}
+#player{padding-bottom:max(8px,env(safe-area-inset-bottom))}
+::view-transition-old(root){animation:.12s both out}::view-transition-new(root){animation:.22s both in}
+@keyframes out{to{opacity:0}}@keyframes in{from{opacity:0;transform:translateX(14px)}}
+#prog{position:absolute;left:0;top:-2px;height:4px;background:var(--gold);transition:width .25s linear}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}::view-transition-old(root),::view-transition-new(root){animation:none}}
 </style>
 </head><body>
 <main id="app"></main><nav id="nav" hidden></nav>
@@ -118,7 +130,7 @@ function people(){const m=new Map([['Walace',[]]]);for(const r of roles()){const
 const myScenes=()=>S.filter(s=>s.i.some(isMine)||(CAST[me]||[]).includes(s.n)).map(s=>s.n);
 const myLines=()=>S.flatMap(s=>s.i.map((i,k)=>({s,i,k,id:s.n+'-'+k})).filter(o=>isMine(o.i)));
 function say(t){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t.toLocaleLowerCase('pt-BR'));u.lang='pt-BR';u.rate=.95;speechSynthesis.speak(u)}catch(e){alertBox('Este celular não liberou a voz automática.')}}
-function alertBox(t){const d=document.createElement('div');d.className='alert';d.textContent=t;$.prepend(d);scrollTo(0,0)}
+function alertBox(t){const d=document.createElement('div');d.className='alert';d.textContent=t;$.prepend(d);last='';scrollTo(0,0)}
 function media(){let h='<div class="k">EQUIPE DE MÍDIA</div><h1>Roteiro técnico</h1><div class="alert"><b>Cena 15:</b> '+LUZ+'</div>';
  for(const s of S){const c=s.i.filter(i=>i.d&&/louvor|canç|instrumental|refrão|galo|dança/i.test(i.d));
   const heads={2:'Vídeo 1',5:'Vídeo 2',7:'Vídeo 3 + dança',10:'Vídeo 4',11:'Vídeo 5',12:'Canção 7 + vídeo',13:'Projeção',14:'Vídeo 6',15:'Som: Andar sobre as águas',16:'Vídeo 7',17:'Som: A quem temerei',19:'Projeção e som do galo'};
@@ -174,10 +186,23 @@ function chat(hide){const n=scene||myScenes()[0]||1,sc=S[n-1],on=play&&play.n===
  return `<div class="head"><button data-sc="${n-1}" aria-label="Cena anterior" ${n>1?'':'disabled'}>‹</button><label><select id="sel" aria-label="Escolher cena">${S.map(x=>`<option value="${x.n}" ${x.n===n?'selected':''}>Cena ${x.n}: ${x.t}</option>`).join('')}</select><span class="m">${esc(cast_.join(', ')||'Sem falas')}</span></label><button data-sc="${n+1}" aria-label="Próxima cena" ${n<S.length?'':'disabled'}>›</button></div>
  <div class="row go"><button class="gold" data-play="${n}">▶ ${hide?'Contracenar':'Dar play na cena'}</button>${hide?`<button data-act="mode">${hideMine?'Mostrar minhas falas':'Esconder minhas falas'}</button>`:''}</div>
  <div class="thread">${items}${nxt?`<div class="typing"><b></b><b></b><b></b> ${esc(nxt.w)} vai falar</div>`:''}</div>`}
+let installer=null,lock=null,last='';
+const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();installer=e});
+const installCard=()=>standalone?'':'<button class="pick" data-act="install">📲 <b>Instalar no celular</b><br><span class="m">Abre em tela cheia, como um aplicativo</span></button>';
+const smooth=fn=>document.startViewTransition?document.startViewTransition(fn):fn();
+async function awake(on){try{if(on&&!lock){lock=await navigator.wakeLock.request('screen');lock.onrelease=()=>lock=null}else if(!on&&lock){await lock.release();lock=null}}catch(e){}}
+let touch=null;
+addEventListener('touchstart',e=>{touch=e.touches.length===1&&!e.target.closest('nav,select,input,textarea,#player')?[e.touches[0].clientX,e.touches[0].clientY,Date.now()]:null},{passive:true});
+addEventListener('touchend',e=>{if(!touch||!me||view||!['roteiro','ensaio'].includes(tab))return;const dx=e.changedTouches[0].clientX-touch[0],dy=e.changedTouches[0].clientY-touch[1];
+ if(Math.abs(dx)<70||Math.abs(dx)<Math.abs(dy)*1.8||Date.now()-touch[2]>600)return;const n=(scene||myScenes()[0]||1)+(dx<0?1:-1);if(n<1||n>S.length)return;
+ stopPlay();scene=n;shown={};smooth(()=>render(true))},{passive:true});
+if('serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
 function render(top){document.documentElement.style.setProperty('--fs',size+'px');
- if(view==='elenco'){$.innerHTML=views.elenco();nav.hidden=true}else if(!me){$.innerHTML=views.home();nav.hidden=true}else{
+ const put=h=>{if(h!==last){$.innerHTML=h;last=h}};
+ if(view==='elenco'){put(views.elenco());nav.hidden=true}else if(!me){put(views.home()+installCard());nav.hidden=true}else{
   const bar=`<div id="top"><button class="live" data-tab="grupo">${online?(live?'Ao vivo: cena '+live:'Ao vivo: aguardando'):'Sem conexão: salvo neste celular'}</button><button data-act="size" aria-label="Aumentar letra">A+</button><button data-act="out">Trocar</button></div>`;
-  $.innerHTML=bar+views[tab]();nav.hidden=false;
+  put(bar+views[tab]()+(tab==='grupo'?installCard():''));nav.hidden=false;
   const tabs=me==='Mídia'?[['cenas','Técnico'],['roteiro','Roteiro'],['grupo','Grupo']]:[['cenas','Cenas'],['ensaio','Ensaio'],['palco','Palco'],['roteiro','Roteiro'],['grupo','Grupo']];
   nav.innerHTML=tabs.map(t=>`<button data-tab="${t[0]}" class="${tab===t[0]?'gold':''}">${t[1]}</button>`).join('')}
  document.body.classList.toggle('side',!nav.hidden); drawPlayer();if(top)scrollTo(0,0)}
@@ -201,13 +226,14 @@ function next(){if(!play)return;halt();const g=gen;let{n,k}=play;
  if(n>S.length){play=null;return render()}
  const i=S[n-1].i[k],id=n+'-'+k,go=()=>{if(g===gen)next()};
  Object.assign(play,{n,k,id,state:'on'});scene=n;
- if(stopMine&&isMine(i)){play.state='mine';render()}
+ if(stopMine&&isMine(i)){play.state='mine';navigator.vibrate?.(200);render()}
  else{render();if(audio[id]){player.src=src(id);player.onended=go;player.onerror=()=>{if(g===gen)speak(i.x,go)};player.play().catch(()=>{if(g===gen){play.state='paused';drawPlayer()}})}else speak(i.x,go)}
+ const up=S[n-1].i.findIndex((x,j)=>j>k&&audio[n+'-'+j]);if(up>0)fetch(src(n+'-'+up)).catch(()=>{});
  document.getElementById('l'+id)?.scrollIntoView({block:'center',behavior:'smooth'})}
 function speak(text,end){const g=gen,parts=text.toLocaleLowerCase('pt-BR').match(/[^.!?]+[.!?]*/g)||[text];
  try{parts.forEach((p,j)=>{const u=new SpeechSynthesisUtterance(p);u.lang='pt-BR';if(j===parts.length-1)u.onend=()=>{if(g===gen)end()};speechSynthesis.speak(u)})}catch(e){setTimeout(()=>{if(g===gen)end()},3000)}}
 function drawPlayer(){let p=document.getElementById('player');if(!p){p=document.createElement('div');p.id='player';document.body.append(p)}
- p.hidden=!play;if(!play)return;p.innerHTML=`<span>${play.state==='mine'?'<b>Sua vez!</b>':'Cena '+play.n+(audio[play.id]?' · gravação':' · voz automática')}</span><button data-act="skip">${play.state==='mine'?'Continuar':'Pular'}</button><button data-act="mine">${stopMine?'Parando nas minhas':'Tocar tudo'}</button><button data-act="stop">Parar</button>`}
+ p.hidden=!play;awake(!!play);if(!play)return;p.innerHTML=`<i id="prog" style="width:${100*(play.k+1)/S[play.n-1].i.length}%"></i><span>${play.state==='mine'?'<b>Sua vez!</b>':'Cena '+play.n+(audio[play.id]?' · gravação':' · voz automática')}</span><button data-act="skip">${play.state==='mine'?'Continuar':'Pular'}</button><button data-act="mine">${stopMine?'Parando nas minhas':'Tocar tudo'}</button><button data-act="stop">Parar</button>`}
 document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
  if(d.rec)return record(d.rec);
  if(d.hear){stopPlay();player.onended=null;player.src=src(d.hear);return player.play().catch(()=>alertBox('Toque de novo para ouvir.'))}
@@ -221,9 +247,10 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
  if(d.act==='back'){view='';return render(true)}
  if(d.act==='addrole'){const r=document.getElementById('nr').value.trim();if(!r)return;op({op:'role',r});return render()}
  if(d.me){me=d.me;save('me',me);tab='cenas';scene=null;shown={};return render(true)}
- if(d.sc){stopPlay();scene=+d.sc;shown={};return render(true)}
+ if(d.sc){stopPlay();scene=+d.sc;shown={};return smooth(()=>render(true))}
+ if(d.act==='install'){if(installer){installer.prompt();installer=null}else alertBox(/iphone|ipad/i.test(navigator.userAgent)?'No Safari, toque em Compartilhar e depois em Adicionar à Tela de Início.':'No Chrome, abra o menu ⋮ e toque em Instalar app ou Adicionar à tela inicial.');return}
  if(d.learn){op({op:'learn',k:me+d.learn,v:!learn[me+d.learn]});return render()}
- if(d.tab){stopPlay();tab=d.tab;return render(true)}
+ if(d.tab){stopPlay();tab=d.tab;return smooth(()=>render(true))}
  if(d.scene){scene=+d.scene;tab='roteiro';return render(true)}
  if(d.say)return say(d.say);
  if(d.show){shown[d.show]=1;return render()}

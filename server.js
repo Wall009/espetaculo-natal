@@ -22,7 +22,7 @@ function apply(o){
   else if(o.op==='reset'&&str(o.p,30)){for(const k in st.done)if(k.startsWith(o.p))delete st.done[k]}
 }
 const body=req=>new Promise((ok,no)=>{let b='';req.on('data',c=>{b+=c;if(b.length>20000){no();req.destroy()}});req.on('end',()=>ok(b))});
-const login=msg=>`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Auto de Natal</title><body style="background:#F0E8D5;color:#3D261C;font-family:system-ui;padding:32px 20px"><h1>Auto de Natal</h1><form method="post" action="/login"><label>Código do grupo<br><input name="c" type="password" required style="font-size:18px;padding:10px;width:100%;box-sizing:border-box;margin:8px 0"></label><button style="font-size:18px;padding:12px;width:100%;background:#9C4A2B;color:#FBF7EC;border:0;border-radius:10px">Entrar</button></form><p>${msg}</p>`;
+const login=msg=>`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icon-180.png"><meta name="theme-color" content="#8A3F24"><meta name="apple-mobile-web-app-capable" content="yes"><title>Auto de Natal</title><body style="background:#F0E8D5;color:#3D261C;font-family:system-ui;padding:32px 20px"><h1>Auto de Natal</h1><form method="post" action="/login"><label>Código do grupo<br><input name="c" type="password" required style="font-size:18px;padding:10px;width:100%;box-sizing:border-box;margin:8px 0"></label><button style="font-size:18px;padding:12px;width:100%;background:#9C4A2B;color:#FBF7EC;border:0;border-radius:10px">Entrar</button></form><p>${msg}</p>`;
 let fails=0;setInterval(()=>fails=0,60000).unref();
 http.createServer(async(req,res)=>{
   const send=(code,type,data,h={})=>{res.writeHead(code,{'Content-Type':type,'Cache-Control':'no-store',...h});res.end(data)};
@@ -33,6 +33,8 @@ http.createServer(async(req,res)=>{
       const c=new URLSearchParams(await body(req)).get('c');
       if(c!==CODE){fails++;return send(401,'text/html; charset=utf-8',login('Código incorreto.'))}
       return send(303,'text/plain','',{Location:'/','Set-Cookie':`adn=${TOKEN}; HttpOnly; SameSite=Lax; Path=/; Max-Age=5184000`})}
+    const PUB={'/manifest.webmanifest':'application/manifest+json','/sw.js':'text/javascript','/icon-180.png':'image/png','/icon-192.png':'image/png','/icon-512.png':'image/png'};
+    if(req.method==='GET'&&Object.hasOwn(PUB,url))return send(200,PUB[url],fs.readFileSync(path.join(__dirname,'public',url.slice(1))));
     const ok=(req.headers.cookie||'').split(/;\s*/).includes('adn='+TOKEN);
     if(!ok)return url.startsWith('/api')?send(401,'text/plain',''):send(200,'text/html; charset=utf-8',login(''));
     if(url==='/api/state'&&req.method==='GET')return send(200,'application/json',JSON.stringify(st));
@@ -55,7 +57,7 @@ http.createServer(async(req,res)=>{
         if(a>z)return send(416,'text/plain','',{'Content-Range':'bytes */'+buf.length});
         return send(206,type,buf.subarray(a,z+1),{...h,'Content-Range':`bytes ${a}-${z}/${buf.length}`})}
       return send(200,type,buf,h)}
-    if(url==='/')return send(200,'text/html; charset=utf-8',PAGE);
+    if(url==='/')return send(200,'text/html; charset=utf-8',PAGE,{'X-App':'1'});
     send(404,'text/plain','Não encontrado');
   }catch(e){console.error(e);if(!res.headersSent)send(400,'text/plain','Erro')}
 }).listen(PORT,()=>console.log('Auto de Natal na porta '+PORT));
